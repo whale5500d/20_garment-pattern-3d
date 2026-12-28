@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>옷 패턴 3D 입히기</title>
+<meta name="claude:search" content="패턴 전개도 JSON을 불러와 패턴 조각을 마네킹 둘레에 놓고, 같은 번호가 붙은 선끼리 꿰매 천 시뮬레이션으로 입혀 보는 3D 화면이다. 마우스나 손가락으로 마네킹을 돌려 보고, 꿰매는 선을 켜고 끄고, 천 색을 바꾸고, 입힌 옷을 OBJ 파일로 받을 수 있다. 가상 피팅, 3D 의상 시뮬레이션, 디지털 봉제와 비슷하다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101214);--ink:light-dark(#121417,#eceef0);--muted:light-dark(#5b6168,#a3a9b0);--line:light-dark(#d9dde1,#2c3136);--accent:#e0301e;--panel:light-dark(#f3f5f7,#181b1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--accent);color:#fff;padding:18px 20px}
+header div,main{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(32px,6vw,48px)/1.05 "Sofia Sans Condensed","IBM Plex Sans KR",sans-serif;margin:0}
+header p{margin:6px 0 0;font-size:15px;opacity:.92}
+main{padding:20px 16px 48px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}.viewer{order:-1}}
+h2{font-size:17px;margin:0 0 8px}
+.side{display:flex;flex-direction:column;gap:14px}
+label{font-size:14px;color:var(--muted);display:block;margin-bottom:4px}
+textarea{width:100%;font:13px/1.4 ui-monospace,Menlo,monospace;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical;min-height:96px}
+button,.file{font:600 15px/1 "IBM Plex Sans KR",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;position:relative}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible,.file:focus-within{outline:3px solid #2f6fd6;outline-offset:2px}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.check{display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px;color:var(--ink);margin:0}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+input[type=color]{width:44px;height:44px;border:1px solid var(--line);border-radius:8px;padding:2px;background:var(--bg)}
+#status{font-size:14px;color:var(--muted);min-height:1.4em;margin:0}
+#status.error{color:var(--accent)}
+.viewer{position:relative;border-radius:12px;overflow:hidden;background:linear-gradient(#eef1f4,#d9dee3);aspect-ratio:4/5;max-height:80vh;width:100%;touch-action:none}
+.viewer canvas{display:block;width:100%;height:100%;cursor:grab}
+.views{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+.views button{min-height:40px;padding:0 12px;font-size:14px;background:rgba(255,255,255,.9);color:#121417;border-color:#cfd5da}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.stats div{background:var(--panel);border-radius:10px;padding:10px 12px}
+.stats b{display:block;font-size:24px;line-height:1.1}
+.stats span{font-size:13px;color:var(--muted)}
+.note{font-size:13px;color:var(--muted);margin:8px 0 0}
+</style>
+</head>
+<body>
+<header><div><h1>패턴 조각 → 3D로 입히기</h1><p>패턴 전개도 JSON을 넣으면 조각을 마네킹 둘레에 놓고, 같은 번호 선끼리 꿰매 천처럼 늘어뜨려 입힌다.</p></div></header>
+<main>
+<section class="side">
+  <div>
+    <h2>패턴 불러오기</h2>
+    <div class="row">
+      <button id="example" class="primary">예시 폴로 셔츠 입히기</button>
+      <label class="file" style="margin:0">JSON 파일 고르기<input id="jsonFile" type="file" accept=".json,application/json" aria-label="패턴 JSON 파일 고르기"></label>
+    </div>
+  </div>
+  <div>
+    <label for="jsonText">또는 1단계 페이지에서 복사한 JSON 붙여넣기</label>
+    <textarea id="jsonText" spellcheck="false" placeholder='{"format": "garment-pattern-v1", "pieces": [...], "stitches": [...]}'></textarea>
+    <div class="row" style="margin-top:8px"><button id="loadText">붙여넣은 JSON 입히기</button></div>
+  </div>
+  <div>
+    <h2>보기</h2>
+    <div class="row">
+      <button id="restart" disabled>다시 입히기</button>
+      <button id="pause" disabled>멈추기</button>
+      <input id="clothColor" type="color" value="#2e5c9c" aria-label="천 색">
+    </div>
+    <label class="check"><input id="showSeams" type="checkbox" checked>꿰매는 선 보기</label>
+    <label class="check"><input id="showBody" type="checkbox" checked>마네킹 보기</label>
+    <div class="row"><button id="saveObj" disabled>입힌 옷 OBJ 저장</button><span id="saveStatus" class="note" style="margin:0"></span></div>
+  </div>
+  <p id="status" role="status" aria-live="polite">예시를 누르거나 1단계 JSON을 넣어 줘.</p>
+  <p id="skipped" class="note"></p>
+  <p class="note">마네킹은 표준 M 체형(키 약 178cm) 하나로 고정이다. 주머니처럼 꿰매는 짝 정보가 없는 조각과 안단, 안감 같은 안쪽 조각은 3D에서 뺀다. 천끼리는 서로 부딪히지 않아서 케이프처럼 겹친 조각은 겉옷과 겹쳐 보일 수 있다.</p>
+</section>
+<section>
+  <div class="viewer" id="viewer">
+    <div class="views"><button data-view="0">앞</button><button data-view="1.5708">옆</button><button data-view="3.1416">뒤</button></div>
+  </div>
+  <div class="stats">
+    <div><b id="statPieces">0</b><span>입힌 조각</span></div>
+    <div><b id="statSeams">0</b><span>꿰매는 짝</span></div>
+    <div><b id="statGap">-</b><span>솔기 평균 벌어짐</span></div>
+  </div>
+</section>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/*SIMULATOR*/
+</script>
+<script>
+{
+const EXAMPLE_PATTERN = /*EXAMPLE*/;
+const byId = id => document.getElementById(id);
+const statusLine = byId("status");
+const setStatus = (text, isError) => { statusLine.textContent = text; statusLine.classList.toggle("error", !!isError); };
+
+if (!window.THREE) { setStatus("3D 라이브러리를 불러오지 못했다. 페이지를 다시 열어 줘.", true); }
+else {
+const viewer = byId("viewer");
+const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+viewer.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 5, 2000);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.75));
+const keyLight = new THREE.DirectionalLight(0xffffff, 0.75); keyLight.position.set(120, 260, 220); scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0xffffff, 0.35); rimLight.position.set(-200, 120, -180); scene.add(rimLight);
+
+// mannequin
+const bodyGroup = new THREE.Group();
+const bodyMaterial = new THREE.MeshStandardMaterial({color: 0xd7d2ca, roughness: 0.85, metalness: 0});
+for (const part of GarmentSimulator.BODY_PARTS) {
+  if (part.type === "ellipsoid") {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), bodyMaterial);
+    mesh.scale.set(...part.radii.map(radius => radius - 0.6)); mesh.position.set(...part.center); bodyGroup.add(mesh);
+  } else {
+    const start = new THREE.Vector3(...part.from), end = new THREE.Vector3(...part.to);
+    const length = start.distanceTo(end);
+    const drawnRadius = part.radius - 0.6;
+    const cylinder = new THREE.Mesh(new THREE.CylinderGeometry(drawnRadius, drawnRadius, length, 24, 1, true), bodyMaterial);
+    cylinder.position.copy(start).add(end).multiplyScalar(0.5);
+    cylinder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(start).normalize());
+    bodyGroup.add(cylinder);
+    for (const point of [start, end]) { const cap = new THREE.Mesh(new THREE.SphereGeometry(drawnRadius, 24, 16), bodyMaterial); cap.position.copy(point); bodyGroup.add(cap); }
+  }
+}
+scene.add(bodyGroup);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(70, 48), new THREE.MeshStandardMaterial({color: 0xc4cad0, roughness: 1}));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+
+// camera orbit
+const orbit = {yaw: 0.35, pitch: 0.12, distance: 330, target: new THREE.Vector3(0, 110, 0)};
+function placeCamera() {
+  const cosinePitch = Math.cos(orbit.pitch);
+  camera.position.set(orbit.target.x + orbit.distance * Math.sin(orbit.yaw) * cosinePitch, orbit.target.y + orbit.distance * Math.sin(orbit.pitch), orbit.target.z + orbit.distance * Math.cos(orbit.yaw) * cosinePitch);
+  camera.lookAt(orbit.target);
+}
+const pointers = new Map();
+let pinchDistance = 0;
+renderer.domElement.addEventListener("pointerdown", event => { renderer.domElement.setPointerCapture(event.pointerId); pointers.set(event.pointerId, [event.clientX, event.clientY]); renderer.domElement.style.cursor = "grabbing"; });
+renderer.domElement.addEventListener("pointermove", event => {
+  if (!pointers.has(event.pointerId)) return;
+  const [lastX, lastY] = pointers.get(event.pointerId);
+  pointers.set(event.pointerId, [event.clientX, event.clientY]);
+  if (pointers.size === 1) {
+    orbit.yaw -= (event.clientX - lastX) * 0.008;
+    orbit.pitch = Math.min(Math.max(orbit.pitch + (event.clientY - lastY) * 0.006, -0.3), 1.2);
+  } else if (pointers.size === 2) {
+    const [first, second] = [...pointers.values()];
+    const distance = Math.hypot(first[0] - second[0], first[1] - second[1]);
+    if (pinchDistance) orbit.distance = Math.min(Math.max(orbit.distance * pinchDistance / distance, 120), 600);
+    pinchDistance = distance;
+  }
+  placeCamera();
+});
+const endPointer = event => { pointers.delete(event.pointerId); pinchDistance = 0; renderer.domElement.style.cursor = "grab"; };
+renderer.domElement.addEventListener("pointerup", endPointer);
+renderer.domElement.addEventListener("pointercancel", endPointer);
+renderer.domElement.addEventListener("wheel", event => { event.preventDefault(); orbit.distance = Math.min(Math.max(orbit.distance * (1 + event.deltaY * 0.001), 120), 600); placeCamera(); }, {passive: false});
+for (const button of document.querySelectorAll("[data-view]")) button.addEventListener("click", () => { orbit.yaw = Number(button.dataset.view); orbit.pitch = 0.08; placeCamera(); });
+
+function resize() {
+  const width = viewer.clientWidth, height = viewer.clientHeight;
+  renderer.setSize(width, height, false);
+  camera.aspect = width / height; camera.updateProjectionMatrix();
+}
+const viewerObserver = new ResizeObserver(resize); viewerObserver.observe(viewer);
+placeCamera();
+
+// cloth
+let simulation = null, clothMeshes = [], seamLines = null, running = false, currentPatternText = "", startTop = 0;
+const clothMaterial = new THREE.MeshStandardMaterial({color: byId("clothColor").value, roughness: 0.92, metalness: 0, side: THREE.DoubleSide});
+const seamMaterial = new THREE.LineBasicMaterial({color: 0xe0301e});
+
+function clearCloth() {
+  for (const mesh of clothMeshes) { scene.remove(mesh); mesh.geometry.dispose(); }
+  clothMeshes = [];
+  if (seamLines) { scene.remove(seamLines); seamLines.geometry.dispose(); seamLines = null; }
+}
+
+function startPattern(pattern, patternText) {
+  setStatus("마네킹과 패턴 조각을 준비하는 중...");
+  setTimeout(() => {
+    let built;
+    try { built = GarmentSimulator.build(pattern); }
+    catch (error) { setStatus("이 JSON으로는 조각을 만들지 못했다. 1단계에서 받은 JSON인지 확인해 줘.", true); return; }
+    if (!built.instances.length || !built.seamFirst.length) { setStatus("꿰맬 수 있는 조각이 없다. 조각과 꿰매는 짝(stitches)이 있는 JSON인지 확인해 줘.", true); return; }
+    clearCloth();
+    simulation = built; currentPatternText = patternText; startTop = simulation.topHeight();
+    const patternColor = GarmentSimulator.fabricColor(pattern);
+    if (patternColor) { byId("clothColor").value = patternColor; clothMaterial.color.set(patternColor); }
+    for (const instance of simulation.instances) {
+      const geometry = new THREE.BufferGeometry();
+      const slice = simulation.positions.subarray(instance.particleOffset * 3, (instance.particleOffset + instance.particleCount) * 3);
+      geometry.setAttribute("position", new THREE.BufferAttribute(slice, 3));
+      geometry.setIndex(instance.mesh.triangles.flat());
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(geometry, clothMaterial);
+      mesh.frustumCulled = false;
+      scene.add(mesh); clothMeshes.push(mesh);
+    }
+    const seamGeometry = new THREE.BufferGeometry();
+    seamGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(simulation.seamFirst.length * 6), 3));
+    seamLines = new THREE.LineSegments(seamGeometry, seamMaterial);
+    seamLines.frustumCulled = false; seamLines.visible = byId("showSeams").checked;
+    scene.add(seamLines);
+    const pieceNames = [...new Set(simulation.instances.map(instance => instance.name))];
+    byId("statPieces").textContent = simulation.instances.length;
+    byId("statSeams").textContent = new Set(simulation.seamNumber).size;
+    const notes = [];
+    if (simulation.skippedPieces.length) notes.push(`3D에서 뺀 조각: ${simulation.skippedPieces.join(", ")} (꿰매는 짝 정보가 없다).`);
+    if (simulation.innerPieces.length) notes.push(`옷 안쪽 조각(${simulation.innerPieces.join(", ")})은 3D 보기에서 뺐다.`);
+    if (simulation.closedEdges.length) notes.push(`${[...new Set(simulation.closedEdges)].join(", ")} 앞은 여밈 정보대로 잠근 것처럼 이어 붙였다.`);
+    if (patternColor) notes.push(`천 색은 소재 설명(${String(pattern?.garment?.fabric || "").slice(0, 40)})에서 골랐다.`);
+    byId("skipped").textContent = notes.join(" ");
+    for (const id of ["restart", "pause", "saveObj"]) byId(id).disabled = false;
+    running = true; byId("pause").textContent = "멈추기";
+    setStatus(`${pieceNames.join(", ")} 조각을 꿰매는 중...`);
+  }, 30);
+}
+
+function updateCloth() {
+  for (const mesh of clothMeshes) { mesh.geometry.attributes.position.needsUpdate = true; mesh.geometry.computeVertexNormals(); }
+  if (seamLines && seamLines.visible) {
+    const array = seamLines.geometry.attributes.position.array, positions = simulation.positions;
+    for (let index = 0; index < simulation.seamFirst.length; index++) {
+      const one = simulation.seamFirst[index] * 3, two = simulation.seamSecond[index] * 3;
+      array[index * 6] = positions[one]; array[index * 6 + 1] = positions[one + 1]; array[index * 6 + 2] = positions[one + 2];
+      array[index * 6 + 3] = positions[two]; array[index * 6 + 4] = positions[two + 1]; array[index * 6 + 5] = positions[two + 2];
+    }
+    seamLines.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+let lastStatusUpdate = 0;
+function animate(time) {
+  requestAnimationFrame(animate);
+  if (simulation && running) {
+    simulation.step(1 / 60);
+    updateCloth();
+    if (time - lastStatusUpdate > 250) {
+      lastStatusUpdate = time;
+      const gap = simulation.seamGap();
+      byId("statGap").textContent = `${gap.toFixed(1)}cm`;
+      if (simulation.elapsed > 4 && simulation.topHeight() < startTop - 30) {
+        running = false; byId("pause").textContent = "다시 움직이기";
+        setStatus("옷이 마네킹에 걸리지 않고 떨어졌다. 조각 이름(앞판, 뒤판, 소매)이나 꿰매는 짝이 맞지 않을 수 있다. 이 JSON을 보내 주면 원인을 찾아볼게.", true);
+      }
+      else if (simulation.elapsed > 9) { running = false; byId("pause").textContent = "다시 움직이기"; setStatus(`다 입혔다. 솔기 평균 벌어짐 ${gap.toFixed(1)}cm. 끌어서 돌려 볼 수 있다.`); }
+      else if (simulation.elapsed > 2.5) setStatus("꿰맨 옷이 몸에 내려앉는 중...");
+    }
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+function parsePatternText(text) {
+  let data;
+  try { data = JSON.parse(text); } catch (error) { setStatus("JSON 형식이 아니다. 1단계 페이지의 JSON 복사 버튼으로 받은 내용을 붙여넣어 줘.", true); return null; }
+  if (!data || !Array.isArray(data.pieces) || !Array.isArray(data.stitches)) { setStatus("pieces와 stitches가 있는 패턴 JSON이 필요하다.", true); return null; }
+  return data;
+}
+
+byId("example").addEventListener("click", () => startPattern(EXAMPLE_PATTERN, ""));
+byId("loadText").addEventListener("click", () => { const text = byId("jsonText").value.trim(); if (!text) { setStatus("붙여넣은 JSON이 없다.", true); return; } const data = parsePatternText(text); if (data) startPattern(data, text); });
+byId("jsonFile").addEventListener("change", async event => {
+  const file = event.target.files?.[0]; if (!file) return;
+  if (file.size > 5 * 1024 * 1024) { setStatus("파일이 너무 크다. 5MB 아래 JSON만 받는다.", true); return; }
+  const text = await file.text(); byId("jsonText").value = text;
+  const data = parsePatternText(text); if (data) startPattern(data, text);
+});
+byId("restart").addEventListener("click", () => { if (!simulation) return; simulation.reset(); startTop = simulation.topHeight(); updateCloth(); running = true; byId("pause").textContent = "멈추기"; setStatus("처음부터 다시 꿰매는 중..."); });
+byId("pause").addEventListener("click", () => { if (!simulation) return; running = !running; byId("pause").textContent = running ? "멈추기" : "다시 움직이기"; });
+byId("clothColor").addEventListener("input", event => clothMaterial.color.set(event.target.value));
+byId("showSeams").addEventListener("change", event => { if (seamLines) seamLines.visible = event.target.checked; if (event.target.checked && simulation) updateCloth(); });
+byId("showBody").addEventListener("change", event => { bodyGroup.visible = event.target.checked; });
+
+let downloadsApi = null;
+window.claude?.use?.("downloads").then(api => { downloadsApi = api; }).catch(() => {});
+byId("saveObj").addEventListener("click", async () => {
+  if (!simulation) return;
+  const lines = ["# draped garment, units cm, y up"];
+  let vertexBase = 1;
+  for (const instance of simulation.instances) {
+    lines.push(`o ${String(instance.pieceId).replace(/[^A-Za-z0-9_-]/g, "_")}_${instance.side < 0 ? "R" : instance.side > 0 ? "L" : "C"}`);
+    for (let index = 0; index < instance.particleCount; index++) {
+      const offset = (instance.particleOffset + index) * 3;
+      lines.push(`v ${simulation.positions[offset].toFixed(3)} ${simulation.positions[offset + 1].toFixed(3)} ${simulation.positions[offset + 2].toFixed(3)}`);
+    }
+    for (const [first, second, third] of instance.mesh.triangles) lines.push(`f ${first + vertexBase} ${second + vertexBase} ${third + vertexBase}`);
+    vertexBase += instance.particleCount;
+  }
+  const text = lines.join("\n");
+  if (!downloadsApi) { byId("saveStatus").textContent = "이 화면에서는 파일로 저장할 수 없다."; return; }
+  try { await downloadsApi.save({filename: "draped-garment.obj", data: new Blob([text], {type: "text/plain"})}); byId("saveStatus").textContent = "OBJ 저장을 요청했다."; }
+  catch (error) { byId("saveStatus").textContent = "저장하지 못했다."; }
+});
+
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({patternText: currentPatternText.length < 400000 ? currentPatternText : "", typed: byId("jsonText").value.length < 400000 ? byId("jsonText").value : ""}));
+const restore = data => {
+  if (data?.typed) byId("jsonText").value = data.typed;
+  if (data?.patternText) { const parsed = parsePatternText(data.patternText); if (parsed) startPattern(parsed, data.patternText); }
+};
+if (hot?.ready) hot.ready(restore); else restore(hot?.data ?? {});
+}
+}
+</script>
+</body>
+</html>

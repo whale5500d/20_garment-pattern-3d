@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>옷 사진 도식화</title>
+<meta name="claude:search" content="모델이 옷을 입은 모습을 찍은 사진 한 장을 올리면 Claude가 옷을 읽고 앞판, 뒤판, 소매, 칼라 같은 패턴 조각을 한 장에 펼친 패턴 전개도를 그려 주는 도구다. 모눈 종이 위에 조각마다 완성선과 시접선, 결 방향 화살표, 골선, 맞춤 표시, 서로 꿰매는 선을 짝지은 빨간 번호가 보이고, SVG, PNG, 3D 변환용 JSON으로 내려받고, 그 JSON을 3D 입히기 페이지로 넘길 수 있다. 재단 패턴, 의류 패턴 CAD, 봉제 패턴 전개도와 비슷하다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=Sofia+Sans+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101214);--ink:light-dark(#121417,#eceef0);--muted:light-dark(#5b6168,#a3a9b0);--line:light-dark(#d9dde1,#2c3136);--accent:#e0301e;--panel:light-dark(#f3f5f7,#181b1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--accent);color:#fff;padding:18px 20px}
+header div,main{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(32px,6vw,48px)/1.05 "Sofia Sans Condensed","IBM Plex Sans KR",sans-serif;margin:0}
+header p{margin:6px 0 0;font-size:15px;opacity:.92}
+main{padding:20px 16px 48px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:17px;margin:0 0 10px}
+.side{display:flex;flex-direction:column;gap:14px}
+#drop{border:2px dashed var(--line);border-radius:10px;min-height:200px;display:grid;place-items:center;text-align:center;padding:14px;cursor:pointer;background:var(--panel);position:relative}
+#drop.over{border-color:var(--accent)}
+#drop img{max-width:100%;max-height:300px;border-radius:6px;display:block}
+#drop span{color:var(--muted);font-size:15px}
+#photo{position:absolute;inset:0;opacity:0;cursor:pointer}
+label{font-size:14px;color:var(--muted);display:block;margin-bottom:4px}
+textarea{width:100%;font:16px/1.4 "IBM Plex Sans KR",sans-serif;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical;min-height:72px}
+button{font:600 15px/1 "IBM Plex Sans KR",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible{outline:3px solid #2f6fd6;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#status{font-size:14px;color:var(--muted);min-height:1.4em}
+#status.error{color:var(--accent)}
+.sheet{border:1px solid var(--line);border-radius:10px;background:#ffffff;overflow:auto;max-height:78vh}
+.sheet svg{display:block;width:100%;height:auto;min-width:520px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);margin:10px 0 0}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{display:inline-block;width:26px;height:0;border-top:2px solid var(--ink)}
+.key i.dash{border-top:1px dashed var(--ink)}
+.key i.fold{border-top:2px dashed var(--accent)}
+.key b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px}
+.blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:640px){.blocks{grid-template-columns:minmax(0,1fr)}}
+dl{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:6px 14px;margin:0;font-size:15px}
+dt{color:var(--muted)}dd{margin:0}
+ol{margin:0;padding:0;list-style:none;font-size:15px;display:grid;gap:6px}
+ol li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start}
+ol li b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;margin-top:1px}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0}
+.banner{margin:0 0 10px;padding:10px 12px;border-left:4px solid var(--accent);background:var(--panel);font-size:15px;border-radius:0 8px 8px 0}
+.key i.guess{border-top:2px dashed #6b7178}
+ul.read{margin:12px 0 0;padding-left:18px;font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header><div><h1>옷 사진 → 패턴 전개도</h1><p>모델이 옷을 입은 모습을 핸드폰으로 찍은 사진 한 장을 올리면, 몸과 자세를 걷어 내고 앞판, 뒤판, 소매, 칼라 같은 패턴 조각을 한 장에 펼쳐 그린다.</p></div></header>
+<main>
+<section class="side">
+  <div id="drop">
+    <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" aria-label="옷 사진 고르기">
+    <span id="dropText">사진을 여기에 끌어다 놓거나 눌러서 고르기<br>JPEG, PNG, WebP</span>
+  </div>
+  <div>
+    <label for="hint">덧붙일 말 (선택)</label>
+    <textarea id="hint" placeholder="예: 모델 키 175cm / 여성 S 사이즈로 / 겉옷만 그려 줘"></textarea>
+  </div>
+  <div class="row">
+    <button id="go" class="primary" disabled>패턴 전개도 만들기</button>
+    <button id="stop" hidden>멈추기</button>
+    <button id="example">예시 보기</button>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <p class="note">사진은 Claude에게만 보내고 저장하지 않는다. 모델 키나 사이즈를 적어 주면 치수가 더 정확해진다. 없으면 표준 M으로 환산한다.</p>
+</section>
+<section>
+  <p id="scaleBanner" class="banner" hidden></p>
+  <div class="sheet" id="sheet"></div>
+  <div class="key">
+    <span><i></i>재단선 (시접 포함)</span><span><i class="dash"></i>완성선 (봉제선)</span><span><i class="fold"></i>골선</span><span><i class="guess"></i>사진에 안 보여 추정한 조각</span><span><b>1</b>같은 번호끼리 꿰맴</span><span>↕ 결 방향</span>
+  </div>
+  <div class="row" style="margin-top:12px">
+    <button data-save="svg">SVG 저장</button>
+    <button data-save="png">PNG 저장</button>
+    <button data-save="json">3D 변환용 JSON 저장</button>
+    <button id="copyJson">JSON 복사</button>
+    <span id="saveStatus" class="note" style="margin:0"></span>
+  </div>
+  <p class="note">3D로 보려면 JSON을 복사해 <a href="https://claude.ai/artifact/EogLtJMd9WYV1VubHZMx5x">옷 패턴 3D 입히기</a> 페이지에 붙여넣으면 된다.</p>
+  <div class="blocks">
+    <div><h2>꿰매는 짝</h2><ol id="legend"><li><span></span><span class="note" style="margin:0">아직 그린 패턴이 없다.</span></li></ol></div>
+    <div><h2>옷 사양</h2><dl id="spec"></dl><p id="specNote" class="note"></p><ul id="observations" class="read"></ul></div>
+  </div>
+</section>
+</main>
+<script>
+const PatternRenderer = (() => {
+  const SEAM_ALLOWANCE_DEFAULT = 1;
+  const PIECE_GAP = 6;
+  const SHEET_MARGIN = 4;
+
+  function escapeText(value) {
+    return String(value).replace(/[&<>"']/g, character => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[character]));
+  }
+
+  function toNumber(value, fallback) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
+  }
+
+  function isPoint(value) {
+    return Array.isArray(value) && value.length >= 2 && Number.isFinite(Number(value[0])) && Number.isFinite(Number(value[1])) && Math.abs(value[0]) < 1000 && Math.abs(value[1]) < 1000;
+  }
+
+  function normalizePattern(rawPattern) {
+    const pieces = [];
+    for (const rawPiece of (Array.isArray(rawPattern?.pieces) ? rawPattern.pieces : []).slice(0, 24)) {
+      const vertices = (Array.isArray(rawPiece?.vertices) ? rawPiece.vertices : []).filter(isPoint).slice(0, 120).map(point => [Number(point[0]), Number(point[1])]);
+      if (vertices.length < 3) continue;
+      const rawEdges = Array.isArray(rawPiece.edges) ? rawPiece.edges : [];
+      const edges = vertices.map((_, index) => {
+        const rawEdge = rawEdges[index] || {};
+        return {
+          name: rawEdge.name_ko == null ? "" : String(rawEdge.name_ko).slice(0, 30),
+          control: isPoint(rawEdge.control) ? [Number(rawEdge.control[0]), Number(rawEdge.control[1])] : null,
+          fold: rawEdge.fold === true,
+          allowance: rawEdge.fold === true ? 0 : Math.min(Math.max(toNumber(rawEdge.allowance_cm, SEAM_ALLOWANCE_DEFAULT), 0), 6)
+        };
+      });
+      const grain = Array.isArray(rawPiece.grain) && rawPiece.grain.length === 4 && rawPiece.grain.every(value => Number.isFinite(Number(value))) ? rawPiece.grain.map(Number) : null;
+      const notches = (Array.isArray(rawPiece.notches) ? rawPiece.notches : []).slice(0, 40)
+        .map(notch => ({edge: Math.trunc(toNumber(notch?.edge, -1)), position: Math.min(Math.max(toNumber(notch?.t, 0.5), 0), 1)}))
+        .filter(notch => notch.edge >= 0 && notch.edge < vertices.length);
+      const internals = (Array.isArray(rawPiece.internal) ? rawPiece.internal : []).slice(0, 40)
+        .map(line => ({kind: String(line?.kind || "line"), points: (Array.isArray(line?.points) ? line.points : []).filter(isPoint).slice(0, 60).map(point => [Number(point[0]), Number(point[1])])}))
+        .filter(line => line.points.length >= 2);
+      pieces.push({
+        id: String(rawPiece.id ?? `piece${pieces.length + 1}`).slice(0, 40),
+        name: String(rawPiece.name_ko ?? rawPiece.id ?? "조각").slice(0, 30),
+        cutCount: Math.min(Math.max(Math.trunc(toNumber(rawPiece.cut_count, 1)), 1), 20),
+        mirrored: rawPiece.mirror_pair === true,
+        inferred: rawPiece.inferred === true,
+        vertices, edges, grain, notches, internals
+      });
+    }
+    const pieceIndexById = new Map(pieces.map((piece, index) => [piece.id, index]));
+    const stitches = [];
+    for (const rawStitch of (Array.isArray(rawPattern?.stitches) ? rawPattern.stitches : []).slice(0, 80)) {
+      const first = rawStitch?.a, second = rawStitch?.b;
+      const firstPiece = pieceIndexById.get(String(first?.piece)), secondPiece = pieceIndexById.get(String(second?.piece));
+      const firstEdge = Math.trunc(toNumber(first?.edge, -1)), secondEdge = Math.trunc(toNumber(second?.edge, -1));
+      if (firstPiece == null || secondPiece == null) continue;
+      if (firstEdge < 0 || firstEdge >= pieces[firstPiece].vertices.length || secondEdge < 0 || secondEdge >= pieces[secondPiece].vertices.length) continue;
+      stitches.push({a: {piece: pieces[firstPiece].id, edge: firstEdge}, b: {piece: pieces[secondPiece].id, edge: secondEdge}, label: String(rawStitch.label_ko ?? "").slice(0, 30)});
+    }
+    return {pieces, stitches};
+  }
+
+  function pointOnEdge(piece, edgeIndex, position) {
+    const start = piece.vertices[edgeIndex], end = piece.vertices[(edgeIndex + 1) % piece.vertices.length], control = piece.edges[edgeIndex].control;
+    if (!control) return [start[0] + (end[0] - start[0]) * position, start[1] + (end[1] - start[1]) * position];
+    const inverse = 1 - position;
+    return [inverse * inverse * start[0] + 2 * inverse * position * control[0] + position * position * end[0], inverse * inverse * start[1] + 2 * inverse * position * control[1] + position * position * end[1]];
+  }
+
+  function sampleOutline(piece) {
+    const samples = [];
+    piece.edges.forEach((edge, edgeIndex) => {
+      const steps = edge.control ? 16 : 1;
+      for (let step = 0; step < steps; step++) samples.push({point: pointOnEdge(piece, edgeIndex, step / steps), edgeIndex});
+    });
+    return samples;
+  }
+
+  function signedArea(points) {
+    let area = 0;
+    for (let index = 0; index < points.length; index++) {
+      const current = points[index], next = points[(index + 1) % points.length];
+      area += current[0] * next[1] - next[0] * current[1];
+    }
+    return area / 2;
+  }
+
+  function outwardNormal(from, to, orientation) {
+    const deltaX = to[0] - from[0], deltaY = to[1] - from[1];
+    const length = Math.hypot(deltaX, deltaY) || 1;
+    return orientation > 0 ? [deltaY / length, -deltaX / length] : [-deltaY / length, deltaX / length];
+  }
+
+  function cuttingOutline(piece) {
+    const samples = sampleOutline(piece);
+    const points = samples.map(sample => sample.point);
+    const orientation = signedArea(points) > 0 ? 1 : -1;
+    return samples.map((sample, index) => {
+      const previous = points[(index - 1 + points.length) % points.length], current = points[index], next = points[(index + 1) % points.length];
+      const previousEdge = samples[(index - 1 + samples.length) % samples.length].edgeIndex;
+      const incomingAllowance = piece.edges[previousEdge].allowance, outgoingAllowance = piece.edges[sample.edgeIndex].allowance;
+      const normalIn = outwardNormal(previous, current, orientation), normalOut = outwardNormal(current, next, orientation);
+      if (incomingAllowance === outgoingAllowance) {
+        let averageX = normalIn[0] + normalOut[0], averageY = normalIn[1] + normalOut[1];
+        const averageLength = Math.hypot(averageX, averageY) || 1;
+        averageX /= averageLength; averageY /= averageLength;
+        const miter = Math.min(1 / Math.max(averageX * normalOut[0] + averageY * normalOut[1], 0.35), 2.5);
+        return [current[0] + averageX * outgoingAllowance * miter, current[1] + averageY * outgoingAllowance * miter];
+      }
+      const corner = [[current[0] + normalIn[0] * incomingAllowance, current[1] + normalIn[1] * incomingAllowance], [current[0] + normalOut[0] * outgoingAllowance, current[1] + normalOut[1] * outgoingAllowance]];
+      return corner;
+    }).flatMap(point => Array.isArray(point[0]) ? point : [point]);
+  }
+
+  function boundingBox(points) {
+    let minimumX = Infinity, minimumY = Infinity, maximumX = -Infinity, maximumY = -Infinity;
+    for (const [x, y] of points) { minimumX = Math.min(minimumX, x); minimumY = Math.min(minimumY, y); maximumX = Math.max(maximumX, x); maximumY = Math.max(maximumY, y); }
+    return {minimumX, minimumY, maximumX, maximumY, width: maximumX - minimumX, height: maximumY - minimumY};
+  }
+
+  function format(number) { return Number(number.toFixed(2)); }
+  function polylinePath(points, close) { return points.map((point, index) => `${index ? "L" : "M"}${format(point[0])} ${format(point[1])}`).join(" ") + (close ? " Z" : ""); }
+
+  function sewingPath(piece) {
+    const vertices = piece.vertices;
+    let path = `M${format(vertices[0][0])} ${format(vertices[0][1])}`;
+    piece.edges.forEach((edge, edgeIndex) => {
+      const end = vertices[(edgeIndex + 1) % vertices.length];
+      path += edge.control ? ` Q${format(edge.control[0])} ${format(edge.control[1])} ${format(end[0])} ${format(end[1])}` : ` L${format(end[0])} ${format(end[1])}`;
+    });
+    return path + " Z";
+  }
+
+  function centroidInside(piece) {
+    const box = boundingBox(piece.vertices);
+    return [box.minimumX + box.width / 2, box.minimumY + box.height / 2];
+  }
+
+  function layoutPieces(pieces) {
+    const prepared = pieces.map(piece => {
+      const cutPoints = cuttingOutline(piece);
+      return {piece, cutPoints, box: boundingBox(cutPoints.concat(piece.vertices))};
+    });
+    const widest = Math.max(0, ...prepared.map(item => item.box.width));
+    const totalArea = prepared.reduce((sum, item) => sum + (item.box.width + PIECE_GAP) * (item.box.height + PIECE_GAP), 0);
+    const sheetWidth = Math.max(widest + SHEET_MARGIN * 2, Math.min(220, Math.sqrt(totalArea) * 1.5), 60);
+    const order = prepared.slice().sort((first, second) => second.box.height - first.box.height);
+    let cursorX = SHEET_MARGIN, cursorY = SHEET_MARGIN + 6, shelfHeight = 0;
+    for (const item of order) {
+      if (cursorX + item.box.width > sheetWidth - SHEET_MARGIN && cursorX > SHEET_MARGIN) { cursorX = SHEET_MARGIN; cursorY += shelfHeight + PIECE_GAP; shelfHeight = 0; }
+      item.offsetX = cursorX - item.box.minimumX; item.offsetY = cursorY - item.box.minimumY;
+      cursorX += item.box.width + PIECE_GAP; shelfHeight = Math.max(shelfHeight, item.box.height);
+    }
+    return {items: prepared, sheetWidth, sheetHeight: cursorY + shelfHeight + SHEET_MARGIN + 4};
+  }
+
+  function render(pattern, options = {}) {
+    const title = options.title || "";
+    const {items, sheetWidth, sheetHeight} = layoutPieces(pattern.pieces);
+    const stitchNumbers = new Map();
+    pattern.stitches.forEach((stitch, index) => {
+      for (const side of [stitch.a, stitch.b]) {
+        const key = `${side.piece}#${side.edge}`;
+        if (!stitchNumbers.has(key)) stitchNumbers.set(key, []);
+        if (!stitchNumbers.get(key).includes(index + 1)) stitchNumbers.get(key).push(index + 1);
+      }
+    });
+    let grid = "";
+    for (let x = 0; x <= sheetWidth; x += 5) grid += `<line x1="${format(x)}" y1="0" x2="${format(x)}" y2="${format(sheetHeight)}" stroke="#dfe7ee" stroke-width="${x % 10 === 0 ? 0.08 : 0.04}"/>`;
+    for (let y = 0; y <= sheetHeight; y += 5) grid += `<line x1="0" y1="${format(y)}" x2="${format(sheetWidth)}" y2="${format(y)}" stroke="#dfe7ee" stroke-width="${y % 10 === 0 ? 0.08 : 0.04}"/>`;
+    let body = "";
+    for (const item of items) {
+      const piece = item.piece;
+      let group = `<g transform="translate(${format(item.offsetX)} ${format(item.offsetY)})">`;
+      group += `<path d="${polylinePath(item.cutPoints, true)}" fill="${piece.inferred ? "#f4f6f8" : "#ffffff"}" fill-opacity="0.9" stroke="${piece.inferred ? "#6b7178" : "#111111"}" stroke-width="0.22" stroke-linejoin="round"${piece.inferred ? ' stroke-dasharray="1.6 0.5"' : ""}/>`;
+      group += `<path d="${sewingPath(piece)}" fill="none" stroke="#111111" stroke-width="0.12" stroke-dasharray="0.8 0.5"/>`;
+      piece.edges.forEach((edge, edgeIndex) => {
+        if (!edge.fold) return;
+        const start = piece.vertices[edgeIndex], end = piece.vertices[(edgeIndex + 1) % piece.vertices.length];
+        group += `<line x1="${format(start[0])}" y1="${format(start[1])}" x2="${format(end[0])}" y2="${format(end[1])}" stroke="#e0301e" stroke-width="0.3" stroke-dasharray="2 0.6 0.4 0.6"/>`;
+        const middle = pointOnEdge(piece, edgeIndex, 0.5);
+        const angle = Math.atan2(end[1] - start[1], end[0] - start[0]) * 180 / Math.PI;
+        const readableAngle = angle > 90 || angle < -90 ? angle + 180 : angle;
+        group += `<text x="${format(middle[0])}" y="${format(middle[1])}" transform="rotate(${format(readableAngle)} ${format(middle[0])} ${format(middle[1])}) translate(0 -0.6)" font-size="1.5" fill="#e0301e" text-anchor="middle">골선 FOLD</text>`;
+      });
+      for (const line of piece.internals) {
+        const dashed = /placement|pocket|button|fold|pleat/.test(line.kind);
+        group += `<path d="${polylinePath(line.points, false)}" fill="none" stroke="#111111" stroke-width="0.12"${dashed ? ' stroke-dasharray="0.6 0.4"' : ""}/>`;
+      }
+      const cutOrientation = signedArea(sampleOutline(piece).map(sample => sample.point)) > 0 ? 1 : -1;
+      for (const notch of piece.notches) {
+        const point = pointOnEdge(piece, notch.edge, notch.position);
+        const nearby = pointOnEdge(piece, notch.edge, Math.min(notch.position + 0.01, 1));
+        const before = pointOnEdge(piece, notch.edge, Math.max(notch.position - 0.01, 0));
+        const normal = outwardNormal(before, nearby, cutOrientation);
+        const length = Math.max(piece.edges[notch.edge].allowance, 0.6);
+        group += `<line x1="${format(point[0])}" y1="${format(point[1])}" x2="${format(point[0] + normal[0] * length)}" y2="${format(point[1] + normal[1] * length)}" stroke="#111111" stroke-width="0.22"/>`;
+      }
+      const box = boundingBox(piece.vertices);
+      const grain = piece.grain || [box.minimumX + box.width / 2, box.minimumY + box.height * 0.3, box.minimumX + box.width / 2, box.minimumY + box.height * 0.7];
+      const grainAngle = Math.atan2(grain[3] - grain[1], grain[2] - grain[0]);
+      const arrowHead = (x, y, angle) => `M${format(x - Math.cos(angle - 0.4) * 1.2)} ${format(y - Math.sin(angle - 0.4) * 1.2)} L${format(x)} ${format(y)} L${format(x - Math.cos(angle + 0.4) * 1.2)} ${format(y - Math.sin(angle + 0.4) * 1.2)}`;
+      group += `<path d="M${format(grain[0])} ${format(grain[1])} L${format(grain[2])} ${format(grain[3])} ${arrowHead(grain[2], grain[3], grainAngle)} ${arrowHead(grain[0], grain[1], grainAngle + Math.PI)}" fill="none" stroke="#111111" stroke-width="0.16"/>`;
+      const center = centroidInside(piece);
+      const textX = Math.abs(center[0] - grain[0]) < 3 ? center[0] + 3.2 : center[0];
+      group += `<text x="${format(textX)}" y="${format(center[1] - 1)}" font-size="2.2" font-weight="600" fill="#111111" text-anchor="middle">${escapeText(piece.name)}</text>`;
+      if (piece.inferred) group += `<text x="${format(textX)}" y="${format(center[1] - 4)}" font-size="1.4" font-weight="600" fill="#6b7178" text-anchor="middle">사진에 안 보여 추정</text>`;
+      const cutText = `재단 ${piece.cutCount}장${piece.edges.some(edge => edge.fold) ? " (골선)" : ""}`;
+      group += `<text x="${format(textX)}" y="${format(center[1] + 1.8)}" font-size="1.5" fill="#444444" text-anchor="middle">${escapeText(cutText)}</text>`;
+      group += `<text x="${format(textX)}" y="${format(center[1] + 3.8)}" font-size="1.2" fill="#666666" text-anchor="middle">${format(box.width).toFixed(1)} × ${format(box.height).toFixed(1)} cm</text>`;
+      piece.edges.forEach((edge, edgeIndex) => {
+        const numbers = stitchNumbers.get(`${piece.id}#${edgeIndex}`);
+        if (!numbers) return;
+        const middle = pointOnEdge(piece, edgeIndex, 0.5);
+        const before = pointOnEdge(piece, edgeIndex, 0.45), after = pointOnEdge(piece, edgeIndex, 0.55);
+        const normal = outwardNormal(before, after, cutOrientation);
+        const outwardDistance = edge.allowance + 1.5;
+        const labelX = middle[0] + normal[0] * outwardDistance, labelY = middle[1] + normal[1] * outwardDistance;
+        const text = numbers.join(",");
+        const radius = text.length > 2 ? 1.6 : 1.15;
+        group += `<circle cx="${format(labelX)}" cy="${format(labelY)}" r="${radius}" fill="#e0301e"/><text x="${format(labelX)}" y="${format(labelY + 0.45)}" font-size="1.25" font-weight="600" fill="#ffffff" text-anchor="middle">${escapeText(text)}</text>`;
+      });
+      group += "</g>";
+      body += group;
+    }
+    const scaleBar = `<g transform="translate(${format(SHEET_MARGIN)} ${format(sheetHeight - 2.5)})"><path d="M0 0 L10 0 M0 -0.6 L0 0.6 M10 -0.6 L10 0.6" stroke="#111111" stroke-width="0.18"/><text x="11" y="0.5" font-size="1.3" fill="#444444">10 cm</text></g>`;
+    const heading = `<text x="${SHEET_MARGIN}" y="${SHEET_MARGIN + 2}" font-size="2.4" font-weight="600" fill="#111111">${escapeText(title)}</text>`;
+    const fontFamily = "'IBM Plex Sans KR','Apple SD Gothic Neo','Noto Sans KR',sans-serif";
+    return {
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${format(sheetWidth)} ${format(sheetHeight)}" width="${format(sheetWidth * 10)}mm" height="${format(sheetHeight * 10)}mm" font-family="${fontFamily}"><rect width="${format(sheetWidth)}" height="${format(sheetHeight)}" fill="#ffffff"/>${grid}${heading}${body}${scaleBar}</svg>`,
+      sheetWidth, sheetHeight
+    };
+  }
+
+  function legend(pattern) {
+    return pattern.stitches.map((stitch, index) => {
+      const nameOf = side => {
+        const piece = pattern.pieces.find(item => item.id === side.piece);
+        const edgeName = piece?.edges[side.edge]?.name;
+        return `${piece?.name ?? side.piece}${edgeName ? " " + edgeName : ""}`;
+      };
+      return {number: index + 1, label: stitch.label, first: nameOf(stitch.a), second: nameOf(stitch.b)};
+    });
+  }
+
+  return {normalizePattern, render, legend, escapeText};
+})();
+if (typeof module !== "undefined") module.exports = PatternRenderer;
+
+</script>
+<script>
+{
+const EXAMPLE_PATTERN = {"garment": {"type_ko": "폴로 셔츠", "type_en": "polo shirt", "size_basis": "표준 남성 M으로 환산 (가슴둘레 104cm, 총장 72cm)", "silhouette": "레귤러 핏, 일자", "neckline": "폴로 칼라", "sleeve": "반소매, 셋인 슬리브", "closure": "앞 플래킷, 단추 3개", "pockets": "왼쪽 가슴 패치 포켓 1개", "fabric": "면 피케 추정", "scale_reference": "사진에 키 같은 기준이 없어 표준 사이즈로 환산"}, "back_inferred": true, "notes": "예시 그림은 옷만 있는 그림이라 착용 보정은 없다. 주머니는 왼쪽 앞판에만 단다.", "pieces": [{"id": "front", "name_ko": "앞판", "cut_count": 1, "vertices": [[0, 9], [8, 0], [22, 4.5], [26, 25], [26, 72], [0, 72]], "edges": [{"name_ko": "앞 목둘레", "control": [7.5, 8.8]}, {"name_ko": "어깨"}, {"name_ko": "진동", "control": [21.5, 22]}, {"name_ko": "옆선"}, {"name_ko": "밑단", "allowance_cm": 2.5}, {"name_ko": "앞 중심", "fold": true}], "grain": [13, 32, 13, 60], "notches": [{"edge": 2, "t": 0.62}], "internal": [{"kind": "placket", "points": [[0, 9], [1.5, 9], [1.5, 24], [0, 24]]}, {"kind": "pocket placement", "points": [[12, 20], [24, 20], [24, 34], [12, 34], [12, 20]]}]}, {"id": "back", "name_ko": "뒤판", "cut_count": 1, "vertices": [[0, 2.5], [8, 0], [22, 4.5], [26, 25], [26, 72], [0, 72]], "edges": [{"name_ko": "뒤 목둘레", "control": [6, 2.5]}, {"name_ko": "어깨"}, {"name_ko": "진동", "control": [22.5, 21]}, {"name_ko": "옆선"}, {"name_ko": "밑단", "allowance_cm": 2.5}, {"name_ko": "뒤 중심", "fold": true}], "grain": [13, 32, 13, 60], "notches": [{"edge": 2, "t": 0.55}, {"edge": 2, "t": 0.65}], "inferred": true}, {"id": "sleeve", "name_ko": "소매", "cut_count": 2, "mirror_pair": true, "vertices": [[0, 12], [19, 0], [38, 12], [35.5, 23], [2.5, 23]], "edges": [{"name_ko": "뒤 소매산", "control": [10, 1]}, {"name_ko": "앞 소매산", "control": [28, 1]}, {"name_ko": "소매 밑선"}, {"name_ko": "소매 밑단", "allowance_cm": 2.5}, {"name_ko": "소매 밑선"}], "grain": [19, 5, 19, 19], "notches": [{"edge": 1, "t": 0}, {"edge": 0, "t": 0.45}, {"edge": 0, "t": 0.5}, {"edge": 1, "t": 0.45}]}, {"id": "collar", "name_ko": "칼라", "cut_count": 1, "vertices": [[0, 0], [20, 0], [21.5, 8], [0, 8]], "edges": [{"name_ko": "목 다는 선"}, {"name_ko": "칼라 끝"}, {"name_ko": "칼라 바깥선"}, {"name_ko": "뒤 중심", "fold": true}], "grain": [4, 4, 17, 4]}, {"id": "placket", "name_ko": "플래킷", "cut_count": 2, "vertices": [[0, 0], [3.5, 0], [3.5, 16], [0, 16]], "edges": [{"name_ko": "위"}, {"name_ko": "바깥"}, {"name_ko": "아래"}, {"name_ko": "안쪽"}], "grain": [1.75, 3, 1.75, 13]}, {"id": "pocket", "name_ko": "가슴 주머니", "cut_count": 1, "vertices": [[0, 0], [12, 0], [12, 14], [0, 14]], "edges": [{"name_ko": "주머니 입구", "allowance_cm": 3}, {"name_ko": "옆"}, {"name_ko": "아래"}, {"name_ko": "옆"}], "grain": [6, 3, 6, 11]}], "stitches": [{"a": {"piece": "front", "edge": 1}, "b": {"piece": "back", "edge": 1}, "label_ko": "어깨"}, {"a": {"piece": "front", "edge": 3}, "b": {"piece": "back", "edge": 3}, "label_ko": "옆선"}, {"a": {"piece": "front", "edge": 2}, "b": {"piece": "sleeve", "edge": 1}, "label_ko": "앞 진동"}, {"a": {"piece": "back", "edge": 2}, "b": {"piece": "sleeve", "edge": 0}, "label_ko": "뒤 진동"}, {"a": {"piece": "sleeve", "edge": 2}, "b": {"piece": "sleeve", "edge": 4}, "label_ko": "소매 밑선"}, {"a": {"piece": "collar", "edge": 0}, "b": {"piece": "back", "edge": 0}, "label_ko": "뒤 목둘레"}, {"a": {"piece": "collar", "edge": 0}, "b": {"piece": "front", "edge": 0}, "label_ko": "앞 목둘레"}], "observations_ko": ["정면에서 찍은 사진이라 앞판, 칼라, 플래킷, 주머니는 사진에서 읽었다", "뒤판은 사진에 없어서 앞판과 같은 몸판 구조로 추정했다", "소매 길이는 팔꿈치 위 위치로, 총장은 엉덩이 아래 위치로 잡았다"]};
+const SPEC_LABELS = [["type_ko","옷 종류"],["silhouette","실루엣"],["neckline","목둘레·칼라"],["sleeve","소매"],["closure","여밈"],["pockets","주머니"],["fabric","소재 추정"]];
+
+const byId = id => document.getElementById(id);
+const photoInput = byId("photo"), dropZone = byId("drop"), dropText = byId("dropText");
+const hintInput = byId("hint"), goButton = byId("go"), stopButton = byId("stop");
+const statusLine = byId("status"), saveStatus = byId("saveStatus");
+
+let selectedPhoto = null, currentResult = null, currentRender = null, sampleFunction = null, downloadsApi = null, abortController = null, elapsedTimer = null;
+
+function setStatus(text, isError){ statusLine.textContent = text; statusLine.classList.toggle("error", !!isError); }
+
+function showEmpty(){
+  byId("sheet").innerHTML = '<svg viewBox="0 0 600 300" xmlns="http://www.w3.org/2000/svg"><rect width="600" height="300" fill="#ffffff"/><text x="300" y="155" text-anchor="middle" fill="#9aa0a6" font-size="16" font-family="IBM Plex Sans KR, sans-serif">사진을 올리면 여기에 패턴 전개도가 그려진다</text></svg>';
+}
+
+function renderResult(rawResult){
+  const pattern = PatternRenderer.normalizePattern(rawResult);
+  if (!pattern.pieces.length) { setStatus("패턴 조각을 읽지 못했다. 다시 눌러 줘.", true); return false; }
+  currentResult = rawResult;
+  const title = `${String(rawResult?.garment?.type_ko || "옷")} 패턴 전개도`;
+  currentRender = {pattern, ...PatternRenderer.render(pattern, {title})};
+  byId("sheet").innerHTML = currentRender.svg;
+  const legendList = byId("legend"); legendList.replaceChildren();
+  for (const entry of PatternRenderer.legend(pattern)) {
+    const item = document.createElement("li"), number = document.createElement("b"), text = document.createElement("span");
+    number.textContent = entry.number;
+    text.textContent = `${entry.label ? entry.label + ": " : ""}${entry.first} ↔ ${entry.second}`;
+    item.append(number, text); legendList.append(item);
+  }
+  if (!legendList.children.length) { const item = document.createElement("li"); item.textContent = "꿰매는 짝 정보가 없다."; legendList.append(item); }
+  const specList = byId("spec"); specList.replaceChildren();
+  const garment = rawResult?.garment || {};
+  for (const [key, label] of SPEC_LABELS) {
+    if (garment[key] == null || garment[key] === "") continue;
+    const term = document.createElement("dt"), detail = document.createElement("dd");
+    term.textContent = label; detail.textContent = String(garment[key]);
+    specList.append(term, detail);
+  }
+  const term = document.createElement("dt"), detail = document.createElement("dd");
+  term.textContent = "조각"; detail.textContent = pattern.pieces.map(piece => `${piece.name} ${piece.cutCount}장`).join(", ");
+  specList.append(term, detail);
+  const banner = byId("scaleBanner");
+  const sizeBasis = String(garment.size_basis || ""), scaleReference = String(garment.scale_reference || "");
+  banner.textContent = `치수 가정: ${sizeBasis || "표준 M으로 환산"}${scaleReference ? ". " + scaleReference : ""}`;
+  banner.hidden = false;
+  const observationList = byId("observations"); observationList.replaceChildren();
+  for (const observation of (Array.isArray(rawResult?.observations_ko) ? rawResult.observations_ko : []).slice(0, 8)) {
+    const item = document.createElement("li"); item.textContent = String(observation); observationList.append(item);
+  }
+  const inferredNames = pattern.pieces.filter(piece => piece.inferred).map(piece => piece.name);
+  const noteParts = [];
+  if (inferredNames.length) noteParts.push(`${inferredNames.join(", ")}은 사진에 안 보여서 추정했다.`);
+  else if (rawResult?.back_inferred) noteParts.push("뒤판은 사진에 없어서 추정했다.");
+  if (rawResult?.notes) noteParts.push(String(rawResult.notes));
+  byId("specNote").textContent = noteParts.join(" ");
+  return true;
+}
+
+function buildPrompt(previousResult, hintText){
+  return `You are an experienced apparel pattern maker. The attached image is a casual PHONE PHOTO of a person (model) WEARING the garment. Read the garment only and draft its SEWING PATTERN: the flat pattern pieces (front, back, sleeves, collar, cuffs, waistband, plackets, pockets, facings and so on) that a factory would cut and sew. This is not a fashion flat sketch; it is the 2D pattern that can be sewn back into the 3D garment.
+
+Reading a worn photo:
+- Ignore the person's body, skin, hair, face, shoes, bags, jewellery and the background. Do not describe the person; describe only the garment.
+- Undo the pose and camera: correct perspective and wide-angle lens distortion, a turned torso, bent or raised arms, crossed legs, and sitting. Treat wrinkles, drape, wind and body bulges as temporary; reconstruct the flat cut shape the fabric was cut from.
+- Use body landmarks to judge proportions: hem position against hip, thigh or knee; sleeve end against elbow or wrist; neckline depth against collarbone; fit ease from how the fabric sits on the body (tight, regular, oversized).
+- Parts hidden by the pose or the camera (the back, the far sleeve, inner collar, facings, linings) are inferred from symmetry and standard pattern rules. Set "inferred": true on any piece that is mostly not visible.
+- Scale: if the user note gives the model's height or size, scale from it. Otherwise convert to a standard adult size M of the apparent gender. Write the basis in garment.size_basis (with key body measurements) and how you scaled in garment.scale_reference.
+- observations_ko: 2 to 5 short Korean lines saying what you read from the photo (view angle, what was visible, what pose or perspective you corrected, what you had to infer).
+
+Pattern rules:
+- Units are centimetres. Estimate measurements for a standard adult size M of the apparent gender unless the user note gives a size. Report the basis in garment.size_basis.
+- Each piece has its own local coordinates: origin near its top-left, x to the right, y down, all coordinates between 0 and 200.
+- vertices: the corners of the SEWING line (finished line, without seam allowance), in order around the piece. Edge i goes from vertex i to vertex i+1, and the last edge returns to vertex 0. Provide exactly one edges entry per vertex, in the same order.
+- edges[i]: {"name_ko": short Korean edge name, "control": [x,y] quadratic Bezier control point for a curved edge or omit for straight, "fold": true only for an edge on the fabric fold, "allowance_cm": seam allowance, default 1, hems 2 to 3}.
+- Symmetric front and back without a centre opening: draft half the piece with the centre edge on the fold, cut_count 1. Pieces with a centre opening, sleeves and other paired pieces: draft one, cut_count 2, mirror_pair true.
+- grain: [x1,y1,x2,y2] grain line inside the piece. notches: [{"edge": i, "t": 0..1}] matching marks. internal: [{"kind": "dart"|"pocket placement"|"placket"|"pleat"|"button placement", "points": [[x,y],...]}].
+- stitches: every pair of edges that are sewn together, as {"a":{"piece":id,"edge":i},"b":{"piece":id,"edge":i},"label_ko":string}. Matching edges must have nearly equal length (sleeve cap may be 1 to 3 cm longer than the armhole for ease). One edge may appear in several stitches (a collar sewn to front and back necklines).
+- Keep shapes realistic: shoulder slope, armhole and sleeve cap curves, neckline depths. Use integers or one decimal.
+
+Reply with ONLY one JSON object:
+{"garment":{"type_ko":string,"type_en":string,"size_basis":string,"scale_reference":string,"silhouette":string,"neckline":string,"sleeve":string,"closure":string,"pockets":string,"fabric":string},
+ "back_inferred":boolean,
+ "notes":string,
+ "observations_ko":[string],
+ "pieces":[{"id":"front","name_ko":"앞판","cut_count":1,"mirror_pair":false,"inferred":false,"vertices":[[0,9],[8,0]],"edges":[{"name_ko":"앞 목둘레","control":[7.5,8.8]},{"name_ko":"어깨"}],"grain":[13,30,13,60],"notches":[{"edge":2,"t":0.6}],"internal":[]}],
+ "stitches":[{"a":{"piece":"front","edge":1},"b":{"piece":"back","edge":1},"label_ko":"어깨"}]}
+All Korean text is short and in plain speech (반말, no honorifics). notes is one sentence about what is uncertain. If the photo does not show the back, infer it and set back_inferred true. If the person wears several garments, draft the most prominent outer garment unless the user note says otherwise.
+${hintText ? `\nUser note (Korean, follow it): ${hintText}` : ""}${previousResult ? `\nThis is a revision. The previous pattern JSON is below. Keep what is right and change what the user note asks:\n${JSON.stringify({garment: previousResult.garment, observations_ko: previousResult.observations_ko, pieces: previousResult.pieces, stitches: previousResult.stitches}).slice(0, 80000)}` : ""}`;
+}
+
+function messageForError(error){
+  switch (error?.code) {
+    case "cancelled": return "멈췄다.";
+    case "not_granted": case "sampling_disabled": case "not_declared": case "capability_disabled": return "이 화면에서는 Claude를 쓸 수 없다. 허용 창에서 거절했다면 페이지를 다시 열어 허용해 줘.";
+    case "images_unavailable": return "이 화면에서는 사진을 Claude에게 보낼 수 없다.";
+    case "image_rejected": return "이 사진은 받을 수 없다. JPEG나 PNG로 다른 사진을 골라 줘.";
+    case "rate_limited": return "지금 Claude 사용량이 많다. 잠시 뒤에 다시 눌러 줘.";
+    case "refused": return "Claude가 이 사진은 그리지 않았다. 다른 사진으로 해 줘.";
+    case "invalid_json": case "empty_completion": return "패턴 데이터를 읽지 못했다. 다시 눌러 줘.";
+    case "session_expired": return "다시 로그인해야 한다.";
+    default: return "연결이 끊겼다. 다시 눌러 줘.";
+  }
+}
+
+async function draftFromPhoto(){
+  if (!sampleFunction || !selectedPhoto) return;
+  abortController = new AbortController();
+  goButton.disabled = true; stopButton.hidden = false;
+  const startedAt = Date.now();
+  setStatus("사진을 읽는 중...");
+  elapsedTimer = setInterval(() => setStatus(`Claude가 옷을 보고 패턴 조각을 뜨는 중... ${Math.round((Date.now() - startedAt) / 1000)}초`), 1000);
+  const isRevision = !!currentResult && currentResult !== EXAMPLE_PATTERN && currentResult.photoName === selectedPhoto.name && hintInput.value.trim() !== "";
+  try {
+    const result = await sampleFunction.json(buildPrompt(isRevision ? currentResult : null, hintInput.value.trim()), {
+      images: [selectedPhoto], modelTier: "complex", signal: abortController.signal, cache: false
+    });
+    if (!result || typeof result !== "object") throw {code: "invalid_json"};
+    result.photoName = selectedPhoto.name;
+    if (renderResult(result)) setStatus(`다 그렸다 (${Math.round((Date.now() - startedAt) / 1000)}초). 고칠 점은 덧붙일 말에 적고 다시 누르면 된다.`);
+  } catch (error) {
+    setStatus(messageForError(error), error?.code !== "cancelled");
+  } finally {
+    clearInterval(elapsedTimer); goButton.disabled = !selectedPhoto; stopButton.hidden = true;
+    goButton.textContent = currentResult && currentResult !== EXAMPLE_PATTERN ? "다시 그리기" : "패턴 전개도 만들기";
+  }
+}
+
+function choosePhoto(file){
+  if (!file || !/^image\/(jpeg|png|webp)$/.test(file.type)) { setStatus("JPEG, PNG, WebP 사진만 받는다.", true); return; }
+  selectedPhoto = file;
+  const preview = document.createElement("img");
+  preview.alt = "올린 옷 사진";
+  preview.src = URL.createObjectURL(file);
+  dropText.replaceChildren(preview);
+  goButton.disabled = !sampleFunction;
+  goButton.textContent = "패턴 전개도 만들기";
+  setStatus(sampleFunction ? "준비됐다. 패턴 전개도 만들기를 눌러 줘." : "Claude 연결을 기다리는 중...");
+}
+
+function baseFileName(){
+  const typeName = String(currentResult?.garment?.type_en || "garment").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "garment";
+  return `pattern-${typeName}`;
+}
+
+function exportJson(){
+  const pattern = currentRender.pattern;
+  return JSON.stringify({
+    format: "garment-pattern-v1", unit: "cm",
+    coordinate_note: "piece-local coordinates, y down; edge i runs from vertex i to vertex i+1 (last edge closes); control is a quadratic Bezier control point",
+    garment: currentResult.garment, back_inferred: !!currentResult.back_inferred, notes: currentResult.notes ?? "",
+    observations_ko: Array.isArray(currentResult.observations_ko) ? currentResult.observations_ko.map(String) : [],
+    pieces: pattern.pieces.map(piece => ({id: piece.id, name_ko: piece.name, cut_count: piece.cutCount, mirror_pair: piece.mirrored, inferred: piece.inferred, vertices: piece.vertices,
+      edges: piece.edges.map(edge => ({name_ko: edge.name, control: edge.control, fold: edge.fold, allowance_cm: edge.allowance})),
+      grain: piece.grain, notches: piece.notches.map(notch => ({edge: notch.edge, t: notch.position})), internal: piece.internals})),
+    stitches: pattern.stitches
+  }, null, 2);
+}
+
+function svgToPngBlob(svgText, width, height){
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const url = URL.createObjectURL(new Blob([svgText], {type: "image/svg+xml"}));
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      const pixelWidth = 3000, pixelHeight = Math.round(pixelWidth * height / width);
+      canvas.width = pixelWidth; canvas.height = pixelHeight;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#ffffff"; context.fillRect(0, 0, pixelWidth, pixelHeight);
+      context.drawImage(image, 0, 0, pixelWidth, pixelHeight);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("png")), "image/png");
+    };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error("load")); };
+    image.src = url;
+  });
+}
+
+async function saveFile(filename, data){
+  if (!downloadsApi) { saveStatus.textContent = "이 화면에서는 파일로 저장할 수 없다. JSON 복사를 써 줘."; return; }
+  try { await downloadsApi.save({filename, data}); saveStatus.textContent = `${filename} 저장을 요청했다.`; }
+  catch (error) { saveStatus.textContent = "저장하지 못했다."; }
+}
+
+for (const button of document.querySelectorAll("[data-save]")) button.addEventListener("click", async () => {
+  if (!currentRender) { saveStatus.textContent = "먼저 패턴 전개도를 만들어 줘."; return; }
+  const kind = button.dataset.save;
+  if (kind === "svg") return saveFile(`${baseFileName()}.svg`, new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + currentRender.svg], {type: "image/svg+xml"}));
+  if (kind === "json") return saveFile(`${baseFileName()}.json`, new Blob([exportJson()], {type: "application/json"}));
+  try { await saveFile(`${baseFileName()}.png`, await svgToPngBlob(currentRender.svg, currentRender.sheetWidth, currentRender.sheetHeight)); }
+  catch (error) { saveStatus.textContent = "PNG로 바꾸지 못했다."; }
+});
+
+byId("copyJson").addEventListener("click", async () => {
+  if (!currentRender) { saveStatus.textContent = "먼저 패턴 전개도를 만들어 줘."; return; }
+  try { await navigator.clipboard.writeText(exportJson()); saveStatus.textContent = "JSON을 복사했다."; }
+  catch (error) { saveStatus.textContent = "복사하지 못했다."; }
+});
+
+byId("example").addEventListener("click", () => { renderResult(EXAMPLE_PATTERN); setStatus("예시 폴로 셔츠 패턴이다. 모델이 입은 사진은 위에 올리면 된다."); });
+photoInput.addEventListener("change", () => choosePhoto(photoInput.files?.[0]));
+for (const eventName of ["dragenter", "dragover"]) dropZone.addEventListener(eventName, event => { event.preventDefault(); dropZone.classList.add("over"); });
+for (const eventName of ["dragleave", "drop"]) dropZone.addEventListener(eventName, () => dropZone.classList.remove("over"));
+dropZone.addEventListener("drop", event => { event.preventDefault(); choosePhoto(event.dataTransfer?.files?.[0]); });
+goButton.addEventListener("click", draftFromPhoto);
+stopButton.addEventListener("click", () => abortController?.abort());
+
+showEmpty();
+
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({hint: hintInput.value, result: currentResult && currentResult !== EXAMPLE_PATTERN ? currentResult : null}));
+const restore = data => { if (data?.hint) hintInput.value = data.hint; if (data?.result) renderResult(data.result); };
+if (hot?.ready) hot.ready(restore); else restore(hot?.data ?? {});
+
+(async () => {
+  if (!window.claude?.use) { setStatus("Claude 안에서 열어야 패턴을 만들 수 있다. 예시 보기는 된다."); return; }
+  const [sampleResolved, downloadsResolved] = await Promise.all([window.claude.use("sample"), window.claude.use("downloads")]);
+  downloadsApi = downloadsResolved;
+  if (!sampleResolved) { setStatus("이 화면에서는 Claude를 쓸 수 없다. 예시 보기는 된다."); return; }
+  const limits = await sampleResolved.limits().catch(() => null);
+  if (!limits?.images) { setStatus("이 화면에서는 Claude에게 사진을 보낼 수 없다."); return; }
+  sampleFunction = sampleResolved;
+  goButton.disabled = !selectedPhoto;
+  if (selectedPhoto) setStatus("준비됐다. 패턴 전개도 만들기를 눌러 줘.");
+})();
+}
+</script>
+</body>
+</html>

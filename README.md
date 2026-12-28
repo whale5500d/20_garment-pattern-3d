@@ -2,6 +2,16 @@
 
 옷 사진을 도식화·패턴 전개도로 만들고, 패턴 조각을 3D 마네킹에 입혀 보는 프로젝트.
 
+## 데모
+
+**2단계 3D 입히기**: 예시 폴로 셔츠 패턴을 마네킹에 입히는 화면 ([MP4](docs/media/drape_3d.mp4))
+
+![패턴 3D 입히기 데모](docs/media/drape_3d.gif)
+
+**1단계 패턴 전개도**: 예시 보기로 폴로 셔츠 전개도를 그리는 화면 ([MP4](docs/media/pattern_flat.mp4))
+
+![패턴 전개도 데모](docs/media/pattern_flat.gif)
+
 ## 구성
 
 | 폴더 | 내용 |
